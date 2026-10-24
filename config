@@ -1,0 +1,3 @@
+SERVER_DOCKER_DIR="/home/timkoffy/tmp/"
+SERVER_DATA_DIR="/home/timkoffy/tmp/minecraft/server"
+BACKUP_DIR="/home/timkoffy/tmp/minecraft/backup"
