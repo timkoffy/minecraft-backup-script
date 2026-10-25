@@ -9,11 +9,18 @@ while read -r name value; do
 done < config
 
 # normalization paths
-SERVER_DOCKER_DIR="${SERVER_DOCKER_DIR%/}"
-SERVER_DATA_DIR="${SERVER_DATA_DIR%/}"
+DOCKER_COMPOSE_DIR="${DOCKER_COMPOSE_DIR%/}"
+DATA_DIR="${DATA_DIR%/}"
 BACKUP_DIR="${BACKUP_DIR%/}"
 
 BACKUP_FILEPATH="${BACKUP_DIR}/backup_$(date +%Y-%m-%d_%H-%M).tar.gz"
+
+compose() {
+    docker compose \
+        --project-directory "$DOCKER_COMPOSE_DIR" \
+        -f "$DOCKER_COMPOSE_FILE" \
+        "$@"
+}
 
 echo "starting backup to $BACKUP_FILEPATH"
 
@@ -38,12 +45,12 @@ echo "backup directory is ready."
 #
 # server directory preparing
 # 
-if [ ! -d "$SERVER_DATA_DIR" ]; then
+if [ ! -d "$DATA_DIR" ]; then
     echo "ERROR: server directory not exists!"
     exit 1
 fi
 
-if [ -z '$(ls -a $SERVER_DATA_DIR)' ]; then
+if [ -z '$(ls -a $DATA_DIR)' ]; then
     echo "ERROR: server directory is empty!"
     exit 1
 fi
@@ -54,7 +61,7 @@ echo "server directory is ready."
 # stopping server
 #
 echo "stopping server..."
-if ! docker compose --project-directory "$SERVER_DOCKER_DIR" down; then
+if ! compose down; then
     echo "ERROR: while stopping server!"
     exit 1
 fi
@@ -64,11 +71,11 @@ fi
 #
 echo "archiving..."
 tar -cf "$BACKUP_FILEPATH" \
-    -C "$(dirname "$SERVER_DATA_DIR")" \
-    "$(basename "$SERVER_DATA_DIR")"
+    -C "$(dirname "$DATA_DIR")" \
+    "$(basename "$DATA_DIR")"
 
 if [ $? -ne 0 ]; then 
-    if ! docker compose --project-directory "$SERVER_DOCKER_DIR" up -d; then
+    if ! compose up -d; then
         echo "ERROR: while archiving and restarting server!"
         exit 1
     fi
@@ -80,9 +87,7 @@ fi
 #
 # restarting server
 #
-docker compose --project-directory "$SERVER_DOCKER_DIR" up -d
-
-if [ $? -ne 0 ]; then 
+if ! compose up -d; then
     echo "ERROR: backup created, but error while restarting server, exiting..."
     exit 1
 fi

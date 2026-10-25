@@ -1,3 +1,4 @@
-SERVER_DOCKER_DIR="/home/timkoffy/tmp/"
-SERVER_DATA_DIR="/home/timkoffy/tmp/minecraft/server"
+DOCKER_COMPOSE_DIR="/home/timkoffy/tmp/"
+DOCKER_COMPOSE_FILE="compose.yml"
+DATA_DIR="/home/timkoffy/tmp/minecraft/server"
 BACKUP_DIR="/home/timkoffy/tmp/minecraft/backup"
