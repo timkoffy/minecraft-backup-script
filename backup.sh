@@ -2,7 +2,6 @@
 
 # todo: 
 # - check if backup is inside server dir
-# - counter for backups
 
 #
 # config parsing
@@ -19,11 +18,7 @@ BACKUP_DIR="${BACKUP_DIR%/}"
 
 BACKUP_FILE="${BACKUP_DIR}/backup_$(date +%Y-%m-%d_%H-%M).tar.gz"
 
-# check if backup with this filename already exists
-if [ -f "$BACKUP_FILE" ]; then 
-    echo "ERROR: backup was made less than minute ago"
-     #exit 1
-fi
+die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 compose() {
     docker compose \
@@ -32,6 +27,11 @@ compose() {
         "$@"
     echo "passing through error checking"
 }
+
+# check if backup with this filename already exists
+if [ -f "$BACKUP_FILE" ]; then 
+    die "backup was made less than minute ago"
+fi
 
 echo "starting backup to $BACKUP_FILE"
 
@@ -45,35 +45,30 @@ fi
 mkdir -p "$BACKUP_DIR"
 
 if [ $? -ne 0 ]; then
-    echo "ERROR: cannot create backup directory!"
-    exit 1
+    die "cannot create backup directory"
 fi
 
-
-echo "backup directory is ready."
+echo "backup directory is ready"
 
 #
 # server directory preparing
 # 
 if [ ! -d "$DATA_DIR" ]; then
-    echo "ERROR: server directory not exists!"
-    exit 1
+    die "server directory not exists"
 fi
 
 if [ -z '$(ls -a $DATA_DIR)' ]; then
-    echo "ERROR: server directory is empty!"
-    exit 1
+    die "server directory is empty"
 fi
 
-echo "server directory is ready."
+echo "server directory is ready"
 
 #
 # stopping server
 #
 echo "stopping server..."
 if ! compose down; then
-    echo "ERROR: while stopping server!"
-    exit 1
+    die "while stopping server"
 fi
 
 #
@@ -86,13 +81,12 @@ tar -cf "$BACKUP_FILE" \
 
 if [ $? -ne 0 ]; then 
     echo "starting server..."
+
     if ! compose up -d; then
-        echo "ERROR: while archiving and restarting server!"
-        exit 1
+        die "while archiving and restarting server"
     fi
 
-    echo "ERROR: server is active but backup not created!"
-    exit 1
+    die "server is active but backup not created"
 fi
 
 #
@@ -100,8 +94,7 @@ fi
 #
 echo "starting server..."
 if ! compose up -d; then
-    echo "ERROR: backup created, but error while restarting server, exiting..."
-    exit 1
+    die "backup created, but error while restarting server"
 fi
 
 #
@@ -112,11 +105,10 @@ shopt -s nullglob
 backup_files=( "$BACKUP_DIR"/backup_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9].tar.gz )
 current_backup_count=${#backup_files[@]}
 
-if (( current_backup_count > BACKUP_COUNT )); then 
-    for (( i = 0; i < current_backup_count - BACKUP_COUNT; i++ )); do
-        echo "removing ${backup_files[$i]} because current backup count ($current_backup_count) greater than $BACKUP_COUNT (BACKUP_COUNT variable in config)"
-        rm "${backup_files[$i]}"
-    done 
-fi
+echo "pruning $((current_backup_count - BACKUP_COUNT)) old backup(s), limit $BACKUP_COUNT"
+for (( i = 0; i < current_backup_count - BACKUP_COUNT; i++ )); do
+    echo "  ${backup_files[$i]}"
+    rm -- "${backup_files[$i]}"
+done
 
 echo "backup successfully created!"
