@@ -2,3 +2,4 @@ DOCKER_COMPOSE_DIR="/home/timkoffy/pogramming/bash/minecraft-backup/test_project
 DOCKER_COMPOSE_FILE="/home/timkoffy/pogramming/bash/minecraft-backup/test_project/compose.yml"
 DATA_DIR="/home/timkoffy/pogramming/bash/minecraft-backup/test_project/data"
 BACKUP_DIR="/home/timkoffy/pogramming/bash/minecraft-backup/test_project/backups"
+BACKUP_COUNT="3"

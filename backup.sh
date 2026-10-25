@@ -20,9 +20,9 @@ BACKUP_DIR="${BACKUP_DIR%/}"
 BACKUP_FILE="${BACKUP_DIR}/backup_$(date +%Y-%m-%d_%H-%M).tar.gz"
 
 # check if backup with this filename already exists
-if stat "$BACKUP_FILE" >/dev/null 2>/dev/null; then 
+if [ -f "$BACKUP_FILE" ]; then 
     echo "ERROR: backup was made less than minute ago"
-    exit 1
+     #exit 1
 fi
 
 compose() {
@@ -85,6 +85,7 @@ tar -cf "$BACKUP_FILE" \
     "$(basename "$DATA_DIR")"
 
 if [ $? -ne 0 ]; then 
+    echo "starting server..."
     if ! compose up -d; then
         echo "ERROR: while archiving and restarting server!"
         exit 1
@@ -97,9 +98,25 @@ fi
 #
 # restarting server
 #
+echo "starting server..."
 if ! compose up -d; then
     echo "ERROR: backup created, but error while restarting server, exiting..."
     exit 1
+fi
+
+#
+# check if current backup count > $BACKUP_COUNT
+#
+shopt -s nullglob
+
+backup_files=( "$BACKUP_DIR"/backup_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9].tar.gz )
+current_backup_count=${#backup_files[@]}
+
+if (( current_backup_count > BACKUP_COUNT )); then 
+    for (( i = 0; i < current_backup_count - BACKUP_COUNT; i++ )); do
+        echo "removing ${backup_files[$i]} because current backup count ($current_backup_count) greater than $BACKUP_COUNT (BACKUP_COUNT variable in config)"
+        rm "${backup_files[$i]}"
+    done 
 fi
 
 echo "backup successfully created!"
