@@ -1,5 +1,9 @@
 #!/bin/bash
 
+# todo: 
+# - check if backup is inside server dir
+# - counter for backups
+
 #
 # config parsing
 #
@@ -13,16 +17,23 @@ DOCKER_COMPOSE_DIR="${DOCKER_COMPOSE_DIR%/}"
 DATA_DIR="${DATA_DIR%/}"
 BACKUP_DIR="${BACKUP_DIR%/}"
 
-BACKUP_FILEPATH="${BACKUP_DIR}/backup_$(date +%Y-%m-%d_%H-%M).tar.gz"
+BACKUP_FILE="${BACKUP_DIR}/backup_$(date +%Y-%m-%d_%H-%M).tar.gz"
+
+# check if backup with this filename already exists
+if stat "$BACKUP_FILE" >/dev/null 2>/dev/null; then 
+    echo "ERROR: backup was made less than minute ago"
+    exit 1
+fi
 
 compose() {
     docker compose \
         --project-directory "$DOCKER_COMPOSE_DIR" \
         -f "$DOCKER_COMPOSE_FILE" \
         "$@"
+    echo "passing through error checking"
 }
 
-echo "starting backup to $BACKUP_FILEPATH"
+echo "starting backup to $BACKUP_FILE"
 
 #
 # backup directory preparing
@@ -38,7 +49,6 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
-# todo: check if backup is inside server dir
 
 echo "backup directory is ready."
 
@@ -70,7 +80,7 @@ fi
 # archiving server state
 #
 echo "archiving..."
-tar -cf "$BACKUP_FILEPATH" \
+tar -cf "$BACKUP_FILE" \
     -C "$(dirname "$DATA_DIR")" \
     "$(basename "$DATA_DIR")"
 
