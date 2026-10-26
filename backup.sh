@@ -2,6 +2,9 @@
 
 # todo: 
 # - check if backup is inside server dir
+# - validate non-negative BACKUP_COUNT
+# - -1 count for infinity
+# - fix compose stderr piping
 
 #
 # config parsing
@@ -9,7 +12,7 @@
 IFS="="
 while read -r name value; do
     declare $name=${value//\"/}
-done < config
+done < ${0%/*}/config
 
 # normalization paths
 DOCKER_COMPOSE_DIR="${DOCKER_COMPOSE_DIR%/}"
@@ -25,7 +28,7 @@ compose() {
         --project-directory "$DOCKER_COMPOSE_DIR" \
         -f "$DOCKER_COMPOSE_FILE" \
         "$@"
-    echo "passing through error checking"
+    #echo "passing through error checking"
 }
 
 # check if backup with this filename already exists
@@ -105,10 +108,12 @@ shopt -s nullglob
 backup_files=( "$BACKUP_DIR"/backup_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9].tar.gz )
 current_backup_count=${#backup_files[@]}
 
-echo "pruning $((current_backup_count - BACKUP_COUNT)) old backup(s), limit $BACKUP_COUNT"
-for (( i = 0; i < current_backup_count - BACKUP_COUNT; i++ )); do
-    echo "  ${backup_files[$i]}"
-    rm -- "${backup_files[$i]}"
-done
+if (( current_backup_count > BACKUP_COUNT)); then
+    echo "pruning $((current_backup_count - BACKUP_COUNT)) old backup(s), limit $BACKUP_COUNT"
+    for (( i = 0; i < current_backup_count - BACKUP_COUNT; i++ )); do
+        echo "  ${backup_files[$i]}"
+        rm -- "${backup_files[$i]}"
+    done
+fi
 
 echo "backup successfully created!"
