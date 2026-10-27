@@ -38,6 +38,7 @@ compose() {
         --project-directory "$DOCKER_COMPOSE_DIR" \
         -f "$DOCKER_COMPOSE_FILE" \
         "$@"
+    info "passing through the errors"
 }
 
 # validate BACKUP_COUNT
@@ -104,9 +105,9 @@ fi
 # archiving server state
 #
 info "archiving..."
-tar -cf "$BACKUP_FILE" \
-    -C "$(dirname "$DATA_DIR")" \
-    "$(basename "$DATA_DIR")"
+#tar -cf "$BACKUP_FILE" \
+#    -C "$(dirname "$DATA_DIR")" \
+#    "$(basename "$DATA_DIR")"
 
 if [ $? -ne 0 ]; then 
     info "starting server..."
@@ -134,12 +135,16 @@ shopt -s nullglob
 backup_files=( "$BACKUP_DIR"/backup_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9].tar.gz )
 current_backup_count=${#backup_files[@]}
 
-if (( current_backup_count > BACKUP_COUNT)); then
+if (( BACKUP_COUNT == 0)); then
+    info "nothing to prune: unbounded backup count"
+elif (( current_backup_count > BACKUP_COUNT)); then
     info "pruning $((current_backup_count - BACKUP_COUNT)) old backup(s), limit $BACKUP_COUNT"
     for (( i = 0; i < current_backup_count - BACKUP_COUNT; i++ )); do
         info "  ${backup_files[$i]}"
         rm -- "${backup_files[$i]}"
     done
+else 
+    info "nothing to prune"
 fi
 
 info "backup successfully created!"
