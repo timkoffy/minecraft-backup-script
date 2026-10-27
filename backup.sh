@@ -1,9 +1,6 @@
 #!/bin/bash
 
 # todo: 
-# - validate non-negative BACKUP_COUNT
-# - -1 count for infinity
-# - fix compose stderr piping
 
 #
 # config parsing
@@ -34,12 +31,20 @@ info() {
 }
 
 compose() {
-    docker compose \
-        --project-directory "$DOCKER_COMPOSE_DIR" \
-        -f "$DOCKER_COMPOSE_FILE" \
-        "$@"
-    info "passing through the errors"
+    if [[ $DEV_MODE == true ]]; then 
+        info '(dev mode) skipping compose command'
+    else 
+        docker compose \
+            --project-directory "$DOCKER_COMPOSE_DIR" \
+            -f "$DOCKER_COMPOSE_FILE" \
+            "$@"
+    fi
 }
+
+DEV_MODE=false
+case ${1:-} in
+    dev|--dev) info "dev mode enabled"; DEV_MODE=true ;;
+esac
 
 # validate BACKUP_COUNT
 if ! [[ $BACKUP_COUNT =~ ^[0-9]+$ ]]; then
@@ -105,9 +110,13 @@ fi
 # archiving server state
 #
 info "archiving..."
-#tar -cf "$BACKUP_FILE" \
-#    -C "$(dirname "$DATA_DIR")" \
-#    "$(basename "$DATA_DIR")"
+if [[ $DEV_MODE == true ]]; then
+    info "(dev mode) skipping archiving"
+else 
+    tar -cf "$BACKUP_FILE" \
+        -C "$(dirname "$DATA_DIR")" \
+        "$(basename "$DATA_DIR")"
+fi
 
 if [ $? -ne 0 ]; then 
     info "starting server..."
