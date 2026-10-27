@@ -1,7 +1,6 @@
 #!/bin/bash
 
 # todo: 
-# - check if backup is inside server dir
 # - validate non-negative BACKUP_COUNT
 # - -1 count for infinity
 # - fix compose stderr piping
@@ -21,28 +20,55 @@ BACKUP_DIR="${BACKUP_DIR%/}"
 
 BACKUP_FILE="${BACKUP_DIR}/backup_$(date +%Y-%m-%d_%H-%M).tar.gz"
 
-die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
+log() { 
+    printf '%s | %s: %s\n' $(date +%Y/%m/%d\ %H:%M:%S) "$1" "$2" 
+}
+
+die() { 
+    log error "$1" >&2
+    exit 1 
+}
+
+info() {
+    log info "$1"
+}
 
 compose() {
     docker compose \
         --project-directory "$DOCKER_COMPOSE_DIR" \
         -f "$DOCKER_COMPOSE_FILE" \
         "$@"
-    #echo "passing through error checking"
 }
+
+# validate BACKUP_COUNT
+if ! [[ $BACKUP_COUNT =~ ^[0-9]+$ ]]; then
+    die "BACKUP_COUNT must be a non-negative integer, got: '$BACKUP_COUNT'"
+fi
+
+# check if data and backup dir are the same
+[ "$DATA_DIR" = "$BACKUP_DIR" ] && die "data and backup dir are the same: $DATA_DIR"
+
+# check if backup folder is inside data folder and vice versa
+case "$BACKUP_DIR/" in
+    "$DATA_DIR"/*) die "backup dir is inside data dir: $BACKUP_DIR is under $DATA_DIR" ;;
+esac
+
+case "$DATA_DIR/" in
+    "$BACKUP_DIR"/*) die "data dir is inside backup dir: $DATA_DIR is under $BACKUP_DIR" ;;
+esac
 
 # check if backup with this filename already exists
 if [ -f "$BACKUP_FILE" ]; then 
     die "backup was made less than minute ago"
 fi
 
-echo "starting backup to $BACKUP_FILE"
+info "starting backup to $BACKUP_FILE"
 
 #
 # backup directory preparing
 #
 if [ ! -d "$BACKUP_DIR" ]; then 
-    echo "creating backup directory $BACKUP_DIR/"
+    info "creating backup directory $BACKUP_DIR/"
 fi
 
 mkdir -p "$BACKUP_DIR"
@@ -51,7 +77,7 @@ if [ $? -ne 0 ]; then
     die "cannot create backup directory"
 fi
 
-echo "backup directory is ready"
+info "backup directory is ready"
 
 #
 # server directory preparing
@@ -64,12 +90,12 @@ if [ -z '$(ls -a $DATA_DIR)' ]; then
     die "server directory is empty"
 fi
 
-echo "server directory is ready"
+info "server directory is ready"
 
 #
 # stopping server
 #
-echo "stopping server..."
+info "stopping server..."
 if ! compose down; then
     die "while stopping server"
 fi
@@ -77,13 +103,13 @@ fi
 #
 # archiving server state
 #
-echo "archiving..."
+info "archiving..."
 tar -cf "$BACKUP_FILE" \
     -C "$(dirname "$DATA_DIR")" \
     "$(basename "$DATA_DIR")"
 
 if [ $? -ne 0 ]; then 
-    echo "starting server..."
+    info "starting server..."
 
     if ! compose up -d; then
         die "while archiving and restarting server"
@@ -95,7 +121,7 @@ fi
 #
 # restarting server
 #
-echo "starting server..."
+info "starting server..."
 if ! compose up -d; then
     die "backup created, but error while restarting server"
 fi
@@ -109,11 +135,11 @@ backup_files=( "$BACKUP_DIR"/backup_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[
 current_backup_count=${#backup_files[@]}
 
 if (( current_backup_count > BACKUP_COUNT)); then
-    echo "pruning $((current_backup_count - BACKUP_COUNT)) old backup(s), limit $BACKUP_COUNT"
+    info "pruning $((current_backup_count - BACKUP_COUNT)) old backup(s), limit $BACKUP_COUNT"
     for (( i = 0; i < current_backup_count - BACKUP_COUNT; i++ )); do
-        echo "  ${backup_files[$i]}"
+        info "  ${backup_files[$i]}"
         rm -- "${backup_files[$i]}"
     done
 fi
 
-echo "backup successfully created!"
+info "backup successfully created!"
