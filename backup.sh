@@ -1,6 +1,8 @@
 #!/bin/bash
 
 # todo: 
+# - confirmation on creating dirs
+# - backup to alt server via scp
 
 #
 # config parsing
@@ -22,12 +24,21 @@ log() {
 }
 
 die() { 
-    log error "$1" >&2
+    log "error" "$1" >&2
+    exit 1 
+}
+
+die_alt() { 
+    log "error_alt" "$1" >&2
     exit 1 
 }
 
 info() {
-    log info "$1"
+    log "info" "$1"
+}
+
+info_alt() {
+    log "info_alt" "$1"
 }
 
 compose() {
@@ -64,7 +75,7 @@ case "$DATA_DIR/" in
 esac
 
 # check if backup with this filename already exists
-if [ -f "$BACKUP_FILE" ]; then 
+if [[ -f "$BACKUP_FILE" && $DEV_MODE == "false" ]]; then 
     die "backup was made less than minute ago"
 fi
 
@@ -111,7 +122,8 @@ fi
 #
 info "archiving..."
 if [[ $DEV_MODE == true ]]; then
-    info "(dev mode) skipping archiving"
+    echo "dummy backup file" > $BACKUP_FILE;
+    info "(dev mode) created dummy backup file"
 else 
     tar -cf "$BACKUP_FILE" \
         -C "$(dirname "$DATA_DIR")" \
@@ -156,4 +168,42 @@ else
     info "nothing to prune"
 fi
 
-info "backup successfully created!"
+if [[ $DO_ALT_BACKUP == false ]]; then 
+    info "backup successfully created!"
+    exit 0;
+fi
+
+#
+# backup to alternative vps if in config
+#
+info_alt "STARTED BACKUP TO ALT SERVER"
+ssh_args=( -i "$SSH_IDENTITY_FILE" )
+
+remote_host="${BACKUP_ALT_DIR%%:*}"
+remote_dir="${BACKUP_ALT_DIR#*:}"
+
+info_alt "starting copying backup to alt server..."
+if ! scp "${ssh_args[@]}" "$BACKUP_FILE" "$BACKUP_ALT_DIR"; then
+    die_alt "while copying backup to alt server"
+fi
+
+mapfile -t backup_alt_files < <(
+    ssh "${ssh_args[@]}" "$remote_host" \
+        "ls -1 '$remote_dir'/backup_[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9]-[0-9][0-9].tar.gz 2>/dev/null"
+)
+current_backup_alt_count=${#backup_alt_files[@]}
+
+if (( BACKUP_ALT_COUNT == 0)); then
+    info_alt "nothing to prune: unbounded backup count"
+elif (( current_backup_alt_count > BACKUP_ALT_COUNT)); then
+    info_alt "pruning $((current_backup_alt_count - BACKUP_ALT_COUNT)) old backup(s), limit $BACKUP_ALT_COUNT"
+    for (( i = 0; i < current_backup_alt_count - BACKUP_ALT_COUNT; i++ )); do
+        info_alt "  ${backup_alt_files[$i]}"
+        ssh "${ssh_args[@]}" "$remote_host" \
+            rm -- "${backup_alt_files[$i]}"
+    done
+else 
+    info_alt "nothing to prune"
+fi
+
+info_alt "BACKUP TO ALT SERVER ENDED SUCCESSFULLY"
